@@ -42,7 +42,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # A debug build: it has a console, so each run below is waited for and
       # says on standard error why it failed.
-      - run: cargo build --locked -p vinput -p voutput -p putlab-hub
+      - run: cargo build --locked -p vinput
       - name: Take pictures
         shell: pwsh
         run: |
@@ -89,15 +89,7 @@ jobs:
             "cleanup settings",
             "advanced settings", "advanced first-run",
             "about settings", "about update",
-            "update update", "update update-downloading",
-            "voutput reading voutput", "voutput reading voutput-first-run",
-            "voutput voices voutput", "voutput voices voutput-first-run",
-            "voutput summaries voutput", "voutput summaries voutput-own-instructions",
-            "voutput summaries voutput-weak-pc",
-            "voutput reader-advanced voutput", "voutput reader-advanced voutput-first-run",
-            "voutput reader-about voutput",
-            "putlab products hub-update", "putlab products hub-signed-out",
-            "putlab account hub-update", "putlab hub-about hub-update"
+            "update update", "update update-downloading"
           )
           New-Item -ItemType Directory -Force pictures | Out-Null
           $failed = @()

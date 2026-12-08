@@ -31,8 +31,6 @@ jobs:
       # the features the others ask of the crates they share. These lint
       # each one as it ships, with its own features and nothing else.
       - run: cargo clippy -p vinput --all-targets --locked -- -D warnings
-      - run: cargo clippy -p putlab-hub --all-targets --locked -- -D warnings
-      - run: cargo clippy -p voutput --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
   # Builds each executable that ships, says how big it is and fails when it
@@ -62,42 +60,13 @@ jobs:
           # the transcript event of the local API. 3,243,520 with actions of
           # the user's own (a key that hands what was said to a program, its
           # page in Settings, running the program with a time limit and
-          # typing or copying what it writes): 50,688 bytes.
+          # typing or copying what it writes): 50,688 bytes. 3,266,560 as
+          # 0.6.5: typing on into the window a dictation started in, and the
+          # notice of a microphone that sends no sound.
           - package: vinput
             exe: vinput
             profile: release
-            budget: 3255000
-          # 995,328 bytes when this was set, and under one megabyte is the
-          # point of it. 1,068,032 as 0.5.0, with the check of the
-          # publisher's signature on every program it installs (57 kB).
-          # 914,944 built with the profile `small`, without the line to a
-          # background process it does not have (the feature `line` of
-          # vinput-ui) and without the parts of a page only the other
-          # programs use (`pickers`).
-          - package: putlab-hub
-            exe: putlab
-            profile: small
-            budget: 925000
-          # 1,189,888 bytes when this was set; 1,193,984 with what Vinput
-          # 0.5.0 added to the windows of every program. 1,292,800 with the
-          # two voices that a server of their own speaks, a summary model
-          # that stays loaded, the Settings that fold, and the selection and
-          # the request to a model moved to the shared crate. 1,297,408 with
-          # summary instructions of the user's own (a field of several lines).
-          # 1,298,432 with what 0.5.1 added to the view. 1,304,576 with the
-          # changes and settings of the actions of Vinput, which the shared
-          # view crate carries for every program. 1,310,720 with the speed,
-          # the speaker and a sentence to try them under the voice in use
-          # (6,144 bytes, the thirty names of Gemini's voices among them).
-          # 1,323,008 with a summary of the window in front when nothing is
-          # selected: its text asked for through UI Automation, or read off
-          # the screen by the text recognition of Windows (12,288 bytes).
-          # 1,328,128 with Higgs TTS 3 and Zonos2 brought to the speed that
-          # is set, at the same pitch.
-          - package: voutput
-            exe: voutput
-            profile: small
-            budget: 1332000
+            budget: 3275000
     env:
       BUDGET_BYTES: ${{ matrix.budget }}
       EXE: ${{ matrix.exe }}

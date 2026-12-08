@@ -62,11 +62,12 @@ jobs:
           # page in Settings, running the program with a time limit and
           # typing or copying what it writes): 50,688 bytes. 3,266,560 as
           # 0.6.5: typing on into the window a dictation started in, and the
-          # notice of a microphone that sends no sound.
+          # notice of a microphone that sends no sound. 3,279,360 with the
+          # security fixes of rustls, tokio and serde_json.
           - package: vinput
             exe: vinput
             profile: release
-            budget: 3275000
+            budget: 3285000
     env:
       BUDGET_BYTES: ${{ matrix.budget }}
       EXE: ${{ matrix.exe }}

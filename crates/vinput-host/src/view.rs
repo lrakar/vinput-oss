@@ -231,6 +231,7 @@ fn settings(settings: &Settings, graphics_card: bool) -> wire::Settings {
         ready_sound: settings.ready_sound,
         stop_sound: settings.stop_sound,
         live_typing: settings.live_typing,
+        keep_window: settings.keep_window,
         stop_after_minutes: settings.stop_after_minutes,
         check_updates: settings.check_updates,
         // What the user wants only counts on a PC that has a card.

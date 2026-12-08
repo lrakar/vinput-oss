@@ -305,6 +305,7 @@ pub(crate) fn apply(
         Change::ReadySound(on) => put(&mut settings.ready_sound, on, Follow::Nothing),
         Change::StopSound(on) => put(&mut settings.stop_sound, on, Follow::Nothing),
         Change::LiveTyping(on) => put(&mut settings.live_typing, on, Follow::Nothing),
+        Change::KeepWindow(on) => put(&mut settings.keep_window, on, Follow::Nothing),
         Change::StopAfterSilence(minutes) if !STOP_AFTER_MINUTES.contains(&minutes) => {
             Applied::Unchanged
         }
@@ -751,6 +752,7 @@ mod tests {
             (Change::ReadySound(false), Follow::Nothing),
             (Change::StopSound(false), Follow::Nothing),
             (Change::LiveTyping(false), Follow::Nothing),
+            (Change::KeepWindow(false), Follow::Nothing),
             (Change::StopAfterSilence(5), Follow::Nothing),
             (Change::CheckUpdates(false), Follow::UpdateTimer),
             (Change::GraphicsCard(false), Follow::Engine),

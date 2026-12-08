@@ -163,6 +163,12 @@ fn dictation(settings: &Settings) -> [Node; 2] {
                     Action::send(Command::Set(Change::LiveTyping(on)))
                 }))
                 .into(),
+            setting(Icon::Keyboard, "Keep typing where you started")
+                .detail("Your words and Enter go to the window you started in, even when you switch to another")
+                .control(toggle(settings.keep_window, |on| {
+                    Action::send(Command::Set(Change::KeepWindow(on)))
+                }))
+                .into(),
             sounds_row(settings),
             stop_after_row(settings.stop_after_minutes),
         ]),

@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.6.5",
+    "published": "2026-11-11",
+    "notes": [
+      "When your microphone sends no sound at all, VinPUT now tells you so, instead of quietly typing nothing",
+      "The notice opens Settings, General, where you can pick another microphone"
+    ]
+  },
+  {
+    "version": "0.6.4",
+    "published": "2026-11-07",
+    "notes": [
+      "Keep typing where you started: switch to another window while you dictate, and your words and the closing Enter still go to the window you started in",
+      "Enter and Escape work as usual in the other window meanwhile",
+      "On by default, under Settings, General, Dictation"
+    ]
+  },
+  {
     "version": "0.6.3",
     "published": "2026-10-20",
     "notes": [

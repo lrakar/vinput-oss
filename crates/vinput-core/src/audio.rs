@@ -7,7 +7,7 @@ mod wasapi;
 mod wav;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 pub use armed::{Armed, ArmedSource, CaptureBackend, CaptureStream, Changed};
 pub use quiet::UntilQuiet;
@@ -123,9 +123,92 @@ impl<S: AudioSource> AudioSource for Metered<S> {
     }
 }
 
+/// The loudest a microphone that sends nothing reaches: about -66 dB of full
+/// scale. Any microphone that is plugged in, switched on and turned up hisses
+/// louder than that; one whose input is dead or turned all the way down does
+/// not, and nothing it sends can be recognized.
+const NO_SOUND_PEAK: u16 = 16;
+
+/// What a dictation's microphone sent, over all of it: the loudest sample
+/// and how many there were. Shared between the source that reads and the
+/// session that asks afterwards.
+#[derive(Debug, Clone, Default)]
+pub struct Heard(Arc<(AtomicU32, AtomicU64)>);
+
+impl Heard {
+    /// Nothing heard yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn record(&self, samples: &[i16]) {
+        let peak = samples
+            .iter()
+            .map(|sample| sample.unsigned_abs())
+            .max()
+            .unwrap_or(0);
+        self.0.0.fetch_max(u32::from(peak), Ordering::Relaxed);
+        self.0.1.fetch_add(samples.len() as u64, Ordering::Relaxed);
+    }
+
+    /// Whether the microphone sent only silence for at least half a second:
+    /// it is dead, unplugged or turned all the way down, rather than in a
+    /// room where nobody spoke.
+    #[must_use]
+    pub fn only_silence(&self) -> bool {
+        self.0.1.load(Ordering::Relaxed) >= u64::from(SAMPLE_RATE_HZ / 2)
+            && self.0.0.load(Ordering::Relaxed) < u32::from(NO_SOUND_PEAK)
+    }
+}
+
+/// Wraps a source and notes in [`Heard`] what is read from it.
+#[derive(Debug)]
+pub struct Hearing<S> {
+    source: S,
+    heard: Heard,
+}
+
+impl<S> Hearing<S> {
+    /// Notes what `source` sends in `heard`.
+    pub fn new(source: S, heard: Heard) -> Self {
+        Self { source, heard }
+    }
+}
+
+impl<S: AudioSource> AudioSource for Hearing<S> {
+    fn read(&mut self, buf: &mut [i16]) -> Result<usize> {
+        let read = self.source.read(buf)?;
+        self.heard.record(&buf[..read]);
+        Ok(read)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dead_input_is_told_from_a_quiet_room() {
+        let silent = Heard::new();
+        let mut source = Hearing::new(Fixed(vec![2; 16_000]), silent.clone());
+        let mut buf = [0i16; 4000];
+        while source.read(&mut buf).ok() > Some(0) {}
+        assert!(silent.only_silence());
+
+        // The hiss of a microphone that is on, with nobody speaking.
+        let room = Heard::new();
+        let hiss = (0..16_000).map(|i| if i % 7 == 0 { -60 } else { 20 });
+        let mut source = Hearing::new(Fixed(hiss.collect()), room.clone());
+        while source.read(&mut buf).ok() > Some(0) {}
+        assert!(!room.only_silence());
+
+        // Too short to say.
+        let short = Heard::new();
+        let mut source = Hearing::new(Fixed(vec![0; 4000]), short.clone());
+        while source.read(&mut buf).ok() > Some(0) {}
+        assert!(!short.only_silence());
+    }
 
     struct Fixed(Vec<i16>);
 

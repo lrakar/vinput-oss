@@ -165,6 +165,10 @@ struct Host {
     /// Whether Enter ended a dictation whose last words are still on their
     /// way, and which presses it after them.
     entered: bool,
+    /// The window that was in front when the latest dictation started: the
+    /// one it types into, also once the user has gone to another, when the
+    /// settings keep it there.
+    session_window: HWND,
     /// The windows that are open, each in a process of its own.
     windows: Windows,
     /// Whether a hotkey field in Settings has the keys: the hotkeys are let
@@ -264,6 +268,7 @@ impl Host {
             session: None,
             ticking: false,
             entered: false,
+            session_window: null_mut(),
             windows: Windows::default(),
             capturing: false,
             notice: None,

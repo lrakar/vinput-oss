@@ -1,5 +1,7 @@
 //! Text injection stage.
 
+#[cfg(windows)]
+mod kept;
 mod keys;
 pub(crate) mod live;
 #[cfg(windows)]

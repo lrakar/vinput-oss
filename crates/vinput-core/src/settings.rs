@@ -71,6 +71,10 @@ pub struct Settings {
     /// settled them, and corrected in place when it changes its mind. Only
     /// `VinPUT` Pro makes the guesses this types.
     pub live_typing: bool,
+    /// Whether a dictation goes on typing into the window it started in
+    /// after the user has gone to another, and presses its Enter there,
+    /// without bringing that window back to the front.
+    pub keep_window: bool,
     /// After how many minutes without a sound a dictation stops by itself:
     /// one of [`STOP_AFTER_MINUTES`].
     pub stop_after_minutes: u32,
@@ -144,6 +148,7 @@ impl Default for Settings {
             ready_sound: true,
             stop_sound: true,
             live_typing: true,
+            keep_window: true,
             stop_after_minutes: DEFAULT_STOP_AFTER_MINUTES,
             microphone: String::new(),
             provider: ProviderKind::default(),
@@ -223,6 +228,7 @@ impl Settings {
                 "ready_sound" => settings.ready_sound = flag(),
                 "stop_sound" => settings.stop_sound = flag(),
                 "live_typing" => settings.live_typing = flag(),
+                "keep_window" => settings.keep_window = flag(),
                 "stop_after_silence" => {
                     if let Some(minutes) = value
                         .parse()
@@ -309,7 +315,8 @@ impl Settings {
              cleanup = {}\n\
              cleanup_enter = {}\n\
              text_model = {}\n\
-             api_transcript = {}\n",
+             api_transcript = {}\n\
+             keep_window = {}\n",
             self.hotkey,
             optional_hotkey(self.hotkey_enter),
             optional_hotkey(self.hotkey_memo),
@@ -337,6 +344,7 @@ impl Settings {
             self.cleanup_enter,
             self.text_model,
             self.api_transcript,
+            self.keep_window,
         );
         self.words.write(&mut text);
         for action in &self.actions {
@@ -628,6 +636,7 @@ mod tests {
             ready_sound: false,
             stop_sound: false,
             live_typing: false,
+            keep_window: false,
             stop_after_minutes: 5,
             microphone: r"{0.0.1.00000000}.{6c1f3d2e-0d3a-4c58-9a51-1f0f2b8e7a10}".into(),
             provider: ProviderKind::Local,
@@ -692,7 +701,7 @@ mod tests {
         assert!(!settings.autostart);
         // Settings added since then take their defaults.
         assert!(settings.api_enabled && settings.memo_to_clipboard);
-        assert!(settings.live_typing);
+        assert!(settings.live_typing && settings.keep_window);
         assert_eq!(settings.words, Words::default());
         assert_eq!(settings.hotkey_search, None);
         assert_eq!(settings.hotkey_command, None);

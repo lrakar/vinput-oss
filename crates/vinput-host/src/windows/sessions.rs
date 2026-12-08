@@ -30,7 +30,8 @@ use std::time::Instant;
 
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    KillTimer, PostMessageW, SMTO_NORMAL, SendMessageTimeoutW, SetTimer,
+    GA_ROOT, GetAncestor, GetForegroundWindow, KillTimer, PostMessageW, SMTO_NORMAL,
+    SendMessageTimeoutW, SetTimer,
 };
 
 use super::children::Which;
@@ -180,6 +181,8 @@ impl Host {
                 self.held_vk = held_vk;
                 self.on_screen = !target.types_at_caret();
                 self.session = Some((target, id.clone()));
+                // SAFETY: a plain call that reads which window is in front.
+                self.session_window = unsafe { GetForegroundWindow() };
                 // A key that is down may be held for the whole dictation;
                 // what a program starts runs until it is stopped.
                 controller.held(self.trigger.is_held());
@@ -355,11 +358,13 @@ impl Host {
                 // left as it was: said quietly, and not over and over.
                 Outcome::Told(told) => {
                     log::write(&format!("{}: {}", told.title, told.message));
-                    self.tray.warn_of_failure(
-                        About::Settings(Page::Cleanup),
-                        told.title,
-                        &told.message,
-                    );
+                    let page = if told.title == vinput_core::dictation::NO_SOUND {
+                        Page::General
+                    } else {
+                        Page::Cleanup
+                    };
+                    self.tray
+                        .warn_of_failure(About::Settings(page), told.title, &told.message);
                 }
             }
         }
@@ -406,6 +411,10 @@ impl Host {
         }
         if controller.is_active() {
             self.show_level(controller);
+            // Enter goes back to the user while they are in another window
+            // than the one the dictation types into, and is taken again
+            // when they are back.
+            self.hold_session_keys(controller);
         } else {
             // The session ended by itself and said so with a message. Should
             // that message ever fail to arrive, this tick, which runs anyway
@@ -487,9 +496,28 @@ impl Host {
     /// a dictation that types at the caret listens, and kept while the one
     /// it ended is at its last words, which it is to follow.
     fn hold_session_keys(&mut self, controller: &dyn Controller) {
-        self.hotkeys.hold_cancel(controller.can_cancel());
+        let here = self.in_session_window();
+        // Escape, like Enter, is the other window's while the user is in it.
+        self.hotkeys.hold_cancel(controller.can_cancel() && here);
         self.entered &= controller.is_finishing();
-        hotkeys::hold_finish(self.entered || ends_at_enter(self.ticking, self.target()));
+        let enter_ends = ends_at_enter(self.ticking, self.target()) && here;
+        hotkeys::hold_finish(self.entered || enter_ends);
+    }
+
+    /// Whether the user is in the window the dictation types into. With the
+    /// setting that keeps a dictation to the window it started in, Enter
+    /// pressed in another window is that window's, and does not end the
+    /// dictation; without it, the dictation types wherever the user is.
+    fn in_session_window(&self) -> bool {
+        if !self.settings.keep_window || self.session_window.is_null() {
+            return true;
+        }
+        // SAFETY: plain calls; a handle that is null or gone is answered
+        // with null.
+        unsafe {
+            let front = GetForegroundWindow();
+            front == self.session_window || GetAncestor(front, GA_ROOT) == self.session_window
+        }
     }
 
     /// Tells programs connected to the local API what dictations have typed

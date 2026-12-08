@@ -17,6 +17,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use super::TextSink;
+use super::kept::{Field, Reach};
 use super::keys::{self, Key};
 use crate::{Error, Result};
 
@@ -98,12 +99,21 @@ fn foreground_program() -> Option<String> {
 /// batch as what is typed in its place. That is only right while the caret
 /// is where the text was typed, so the sink remembers the window it typed
 /// into and says when that may no longer hold ([`TextSink::disturbed`]).
+///
+/// A sink made with [`kept_to_window`](Self::kept_to_window) types into the
+/// window that was in front when it was made, also once the user has gone
+/// to another one: see `kept.rs` for how, and where that cannot be done.
 #[derive(Default)]
 pub struct SendInputSink {
     /// Reused between calls so steady-state typing does not allocate.
     inputs: Vec<INPUT>,
     /// The window that was in the foreground when text was last typed.
     typed_into: Option<HWND>,
+    /// The window all text goes to, wherever the user is.
+    kept: Option<Field>,
+    /// What waits for the user to be back in that window, in order:
+    /// Backspaces, text, and whether its line breaks send nothing.
+    waiting: Vec<(usize, String, bool)>,
 }
 
 impl std::fmt::Debug for SendInputSink {
@@ -119,10 +129,59 @@ impl SendInputSink {
         Self::default()
     }
 
-    /// Presses Backspace `erase` times and types `text`, as one batch. With
-    /// `soft`, Shift is held for every Enter, which makes it a line break
-    /// that sends nothing.
+    /// Creates a sink that types into the window in front now, and goes on
+    /// typing into it after the user has moved to another, without taking
+    /// the user back there.
+    #[must_use]
+    pub fn kept_to_window() -> Self {
+        let mut sink = Self::default();
+        sink.kept = Field::in_front();
+        sink
+    }
+
+    /// The window this sink keeps to, while the user is in another one.
+    fn kept_away(&self) -> Option<Field> {
+        self.kept.filter(|field| !field.in_front_now())
+    }
+
+    /// Types as [`send_input`](Self::send_input) does, into the window this
+    /// sink keeps to wherever the user is. While the user is elsewhere it
+    /// is handed the keys as messages, or they wait for the user to be back;
+    /// once the user is back, what waited is typed first.
     fn send(&mut self, erase: usize, text: &str, soft: bool) -> Result<()> {
+        let Some(field) = self.kept_away() else {
+            for (erase, text, soft) in std::mem::take(&mut self.waiting) {
+                self.send_input(erase, &text, soft)?;
+            }
+            return self.send_input(erase, text, soft);
+        };
+        if !field.open() {
+            self.waiting.clear();
+            return Err(Error::Injection(
+                "the window the dictation was typed into has been closed".into(),
+            ));
+        }
+        // A line break that sends nothing needs Shift held, which only the
+        // keyboard can do; and what waits goes first.
+        let breaks_softly = soft && text.contains(['\n', '\r']);
+        if field.reach() == Reach::Messages && !breaks_softly && self.waiting.is_empty() {
+            if field.post(erase, &keys::encode(text)) {
+                return Ok(());
+            }
+            return Err(Error::Injection(
+                "Windows did not let VinPUT type into the window the dictation started in".into(),
+            ));
+        }
+        if erase > 0 || !text.is_empty() {
+            self.waiting.push((erase, text.to_owned(), soft));
+        }
+        Ok(())
+    }
+
+    /// Presses Backspace `erase` times and types `text` into the window in
+    /// front, as one batch. With `soft`, Shift is held for every Enter, which
+    /// makes it a line break that sends nothing.
+    fn send_input(&mut self, erase: usize, text: &str, soft: bool) -> Result<()> {
         let keys = keys::encode(text);
         if keys.is_empty() && erase == 0 {
             return Ok(());
@@ -186,6 +245,15 @@ impl TextSink for SendInputSink {
     }
 
     fn paste(&mut self, text: &str) -> Result<bool> {
+        if let Some(field) = self.kept_away() {
+            // The clipboard pastes only into the window in front. An edit
+            // control of Windows takes the text in one piece as a message;
+            // anything else is typed, which waits where it has to.
+            return Ok(self.waiting.is_empty() && field.replace_selection(text));
+        }
+        if !self.waiting.is_empty() {
+            self.send(0, "", false)?;
+        }
         // SAFETY: a plain call that reads which window is in the foreground.
         let into = unsafe { GetForegroundWindow() };
         let pasted = putlab_core::selection::paste(text);
@@ -209,6 +277,19 @@ impl TextSink for SendInputSink {
     }
 
     fn disturbed(&mut self) -> bool {
+        if let Some(field) = self.kept {
+            // While the user is elsewhere, what is done there does not move
+            // the caret in this window. Back in it, a click or a key that
+            // moves the caret does.
+            if !field.in_front_now() {
+                return field.focus_moved();
+            }
+            // SAFETY: plain calls that read the state of one key each.
+            return field.focus_moved()
+                || MOVES_THE_CARET
+                    .iter()
+                    .any(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0);
+        }
         let Some(typed_into) = self.typed_into else {
             return false;
         };
@@ -219,6 +300,25 @@ impl TextSink for SendInputSink {
                 || MOVES_THE_CARET
                     .iter()
                     .any(|&vk| GetAsyncKeyState(i32::from(vk)) < 0)
+        }
+    }
+}
+
+impl Drop for SendInputSink {
+    /// What still waits for the user to be back in the window is typed
+    /// there when they are, after the dictation is over.
+    fn drop(&mut self) {
+        let waiting = std::mem::take(&mut self.waiting);
+        if let (Some(field), false) = (self.kept, waiting.is_empty()) {
+            field.when_back(move || {
+                let mut sink = Self::new();
+                for (erase, text, soft) in waiting {
+                    if let Err(err) = sink.send_input(erase, &text, soft) {
+                        crate::log::write(&format!("typing what waited for its window: {err}"));
+                        return;
+                    }
+                }
+            });
         }
     }
 }

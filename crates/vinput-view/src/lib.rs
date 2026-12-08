@@ -283,6 +283,8 @@ pub struct Settings {
     pub stop_sound: bool,
     /// Whether words are typed as they are said and corrected in place.
     pub live_typing: bool,
+    /// Whether a dictation keeps typing into the window it started in.
+    pub keep_window: bool,
     /// After how many minutes without a sound a dictation stops by itself.
     pub stop_after_minutes: u32,
     /// Whether Vinput looks for newer versions by itself.
@@ -412,6 +414,8 @@ pub enum Change {
     StopSound(bool),
     /// See [`Settings::live_typing`].
     LiveTyping(bool),
+    /// See [`Settings::keep_window`].
+    KeepWindow(bool),
     /// See [`Settings::stop_after_minutes`]. A time that is not on offer is
     /// left unmade.
     StopAfterSilence(u32),

@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, Scope};
 use std::time::{Duration, Instant};
 
-use crate::audio::{ArmedMicrophone, AudioSource, LevelMeter, Metered, StopHandle, UntilQuiet};
+use crate::audio::{
+    ArmedMicrophone, AudioSource, Heard, Hearing, LevelMeter, Metered, StopHandle, UntilQuiet,
+};
 use crate::inject::live::erasable;
 use crate::inject::{SendInputSink, TextSink};
 use crate::rewrite::shown::{put_over_selection, type_tidied};
@@ -115,6 +117,8 @@ struct Options {
     memo_to_clipboard: bool,
     /// Whether words are typed while the recognizer may still change them.
     live: bool,
+    /// Whether a dictation keeps typing into the window it started in.
+    keep_window: bool,
     /// Told around every Enter a session types.
     typing_enter: Option<TypingEnter>,
     /// Where a dictation leaves what it has typed so far, for programs
@@ -168,6 +172,7 @@ impl Options {
             memo_dir: settings.memo_dir.clone(),
             memo_to_clipboard: settings.memo_to_clipboard,
             live: settings.live_typing,
+            keep_window: settings.keep_window,
             typing_enter: None,
             said: None,
             rules: Rules::of(&settings.words),
@@ -805,12 +810,22 @@ fn run_session(
         return record_memo(options, stop, meter, id, cancelled);
     }
     let alone = AtomicBool::new(false);
+    let heard = Heard::new();
     let microphone = || {
-        let microphone = listen(options, stop.clone(), meter)?;
+        let microphone = Hearing::new(listen(options, stop.clone(), meter)?, heard.clone());
         Ok(while_spoken_to(microphone, options, stop, &alone))
     };
     let sink = UnlessCancelled {
-        sink: typing_into(SendInputSink::new(), options, target, id.clone()),
+        sink: typing_into(
+            if options.keep_window {
+                SendInputSink::kept_to_window()
+            } else {
+                SendInputSink::new()
+            },
+            options,
+            target,
+            id.clone(),
+        ),
         cancelled,
     };
     let tidying = options.tidying(target);
@@ -858,10 +873,36 @@ fn run_session(
         sink,
         tidy,
     )?;
-    if typed.load(Ordering::Acquire) && speech.kind() == ProviderKind::Local {
+    let typed = typed.load(Ordering::Acquire);
+    if typed && speech.kind() == ProviderKind::Local {
         options.typed_locally.fetch_add(1, Ordering::AcqRel);
     }
+    // A microphone that sent only silence is why nothing was typed; without
+    // a word about it, VinPUT would look as if it had stopped typing.
+    let nothing = match &done {
+        None => !typed,
+        Some(Outcome::Search { text }) => text.trim().is_empty(),
+        Some(_) => false,
+    };
+    if nothing && heard.only_silence() && !cancelled.load(Ordering::Acquire) {
+        log::write("the microphone sent only silence");
+        return Ok(Some(Outcome::Told(no_sound())));
+    }
     Ok(done)
+}
+
+/// The title of what the user is told when the microphone sent only
+/// silence; the host opens the page with the microphone for it.
+pub const NO_SOUND: &str = "Your microphone sends no sound";
+
+/// What the user is told when the microphone sent only silence.
+fn no_sound() -> Told {
+    Told {
+        title: NO_SOUND,
+        message: "VinPUT heard only silence, so there was nothing to type. Check that the                   microphone is plugged in, switched on and turned up, or pick another one                   under Settings, General, Microphone."
+            .to_owned(),
+        setup: false,
+    }
 }
 
 /// Notes whether anything at all was typed through it: what a dictation

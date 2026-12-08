@@ -8,11 +8,11 @@
 Free, open source, and it can run entirely on your PC.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
-[![Latest release](https://img.shields.io/badge/version-0.6.2-blue)](https://github.com/lrakar/vinput-oss/releases/latest)
+[![Latest release](https://img.shields.io/badge/version-0.6.5-blue)](https://github.com/lrakar/vinput-oss/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)](https://putlab.net/vinput)
 [![GitHub stars](https://img.shields.io/github/stars/lrakar/vinput-oss?style=social)](https://github.com/lrakar/vinput-oss)
 
-[**Download for Windows**](https://putlab.net/vinput) (0.6.2, 3.3 MB) &nbsp;·&nbsp; [Latest release](https://github.com/lrakar/vinput-oss/releases/latest)
+[**Download for Windows**](https://putlab.net/vinput) (0.6.5, 3.3 MB) &nbsp;·&nbsp; [Latest release](https://github.com/lrakar/vinput-oss/releases/latest)
 
 or with winget: `winget install PUTLAB.VinPUT`
 
@@ -38,7 +38,7 @@ Of the voice typing tools compared on [putlab.net/vinput](https://putlab.net/vin
 
 ## Quick start
 
-1. **Install.** Download `VinputSetup-0.6.2.exe` from [putlab.net/vinput](https://putlab.net/vinput), run it and press **Install**. No administrator rights are needed. VinPUT starts and stays in the system tray.
+1. **Install.** Download `VinputSetup-0.6.5.exe` from [putlab.net/vinput](https://putlab.net/vinput), run it and press **Install**. No administrator rights are needed. VinPUT starts and stays in the system tray.
 2. **Pick a speech model.** The first start opens Settings on the Models page. Choose a model and press **Download**. Local models need no account.
 3. **Dictate.** Click into a text field, tap **F1**, speak, and tap again to stop. Or hold **F1**, speak and let go.
 
